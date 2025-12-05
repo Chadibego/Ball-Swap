@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sketch Pad Dice - Expanded</title>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kalam:wght@700&family=Patrick+Hand&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            /* Design System Tokens */
+            --bg-paper: #fdfbf7;
+            --bg-muted: #e5e0d8;
+            --text-pencil: #2d2d2d;
+            --accent-red: #ff4d4d;
+            --accent-blue: #2d5da1;
+            --post-it: #fff9c4;
+            
+            /* Font Tokens */
+            --font-heading: 'Kalam', cursive;
+            --font-body: 'Patrick Hand', cursive;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: var(--bg-paper);
+            background-image: radial-gradient(var(--bg-muted) 1px, transparent 1px);
+            background-size: 24px 24px;
+            overflow: hidden;
+            font-family: var(--font-body);
+            color: var(--text-pencil);
+            user-select: none; /* Prevent text selection while mashing keys */
+        }
+
+        canvas {
+            display: block;
+        }
+
+        /* --- UI Layers --- */
+
+        /* The Settings Toggle Button */
+        .settings-toggle {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 60px;
+            height: 60px;
+            background: #fff;
+            border: 3px solid var(--text-pencil);
+            border-radius: 255px 15px 225px 15px / 15px 225px 15px 255px; /* Sketchy circle */
+            cursor: pointer;
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+            box-shadow: 2px 3px 0px 0px rgba(0,0,0,0.1);
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+
+        .settings-toggle:hover {
+            transform: scale(1.05) rotate(2deg);
+        }
+        
+        .settings-toggle:active {
+            transform: scale(0.95);
+            box-shadow: 0px 0px 0px 0px;
+        }
+
+        /* The Help Menu (Sticky Note) */
+        .help-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(253, 251, 247, 0.8); /* Fade out background */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 90;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+        }
+
+        .help-overlay.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .sticky-note {
+            position: relative;
+            background: var(--post-it);
+            padding: 30px;
+            width: 90%;
+            max-width: 800px;
+            max-height: 90vh;
+            overflow-y: auto;
+            color: var(--text-pencil);
+            /* Wobbly Border Radius Token */
+            border-radius: 255px 15px 225px 15px / 15px 225px 15px 255px;
+            /* Thick Pencil Border */
+            border: 3px solid var(--text-pencil);
+            /* Hard Offset Shadow */
+            box-shadow: 8px 8px 0px 0px var(--text-pencil);
+            transform: rotate(-1deg);
+        }
+
+        .sticky-note h1 {
+            font-family: var(--font-heading);
+            font-size: 2.5rem;
+            line-height: 1;
+            margin-bottom: 20px;
+            border-bottom: 2px dashed var(--text-pencil);
+            padding-bottom: 10px;
+            text-align: center;
+        }
+
+        /* Grid for the massive list of shortcuts */
+        .controls-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+        }
+
+        .control-group h3 {
+            font-family: var(--font-heading);
+            margin-bottom: 10px;
+            color: var(--accent-blue);
+            text-decoration: underline;
+            text-decoration-style: wavy;
+        }
+
+        .controls-list {
+            list-style: none;
+            font-size: 1.1rem;
+        }
+
+        .controls-list li {
+            margin-bottom: 6px;
+            display: flex;
+            align-items: center;
+        }
+
+        .key {
+            display: inline-block;
+            font-family: var(--font-heading);
+            border: 2px solid var(--text-pencil);
+            border-radius: 255px 15px 225px 15px / 15px 225px 15px 255px;
+            padding: 0px 8px;
+            margin-right: 8px;
+            background: #fff;
+            min-width: 28px;
+            text-align: center;
+            font-size: 0.9em;
+            box-shadow: 1px 1px 0 rgba(0,0,0,0.2);
+        }
+
+        /* Tape decoration */
+        .tape {
+            position: absolute;
+            top: -20px;
+            left: 50%;
+            transform: translateX(-50%) rotate(1deg);
+            width: 160px;
+            height: 45px;
+            background-color: rgba(229, 224, 216, 0.7);
+            border-left: 2px dotted rgba(0,0,0,0.1);
+            border-right: 2px dotted rgba(0,0,0,0.1);
+        }
+
+        .close-hint {
+            margin-top: 20px;
+            text-align: center;
+            font-size: 0.9rem;
+            opacity: 0.7;
+        }
+    </style>
+</head>
+<body>
+
+    <button class="settings-toggle" id="settingsBtn" title="Show Shortcuts">
+        ?
+    </button>
+
+    <div class="help-overlay" id="helpOverlay">
+        <div class="sticky-note">
+            <div class="tape"></div>
+            <h1>Sketch Physics</h1>
+            
+            <div class="controls-grid">
+                
+                <div class="control-group">
+                    <h3>Spawning</h3>
+                    <ul class="controls-list">
+                        <li><span class="key">1-9</span> <span>Spawn Count</span></li>
+                        <li><span class="key">0</span> <span>Clear All</span></li>
+                        <li><span class="key">W</span> <span>Grid 3x3</span></li>
+                        <li><span class="key">D</span> <span>Grid 4x4</span></li>
+                        <li><span class="key">S</span> <span>Grid 2x2</span></li>
+                    </ul>
+                </div>
+
+                <div class="control-group">
+                    <h3>Movement</h3>
+                    <ul class="controls-list">
+                        <li><span class="key">E</span> <span>Explode</span></li>
+                        <li><span class="key">I</span> <span>Implode</span></li>
+                        <li><span class="key">G</span> <span>Gather Center</span></li>
+                        <li><span class="key">M</span> <span>Circle Pattern</span></li>
+                        <li><span class="key">H</span> <span>Horizontal Line</span></li>
+                        <li><span class="key">V</span> <span>Vertical Line</span></li>
+                        <li><span class="key">T</span> <span>Tornado Spin</span></li>
+                        <li><span class="key">A</span> <span>Orbit Center</span></li> </ul>
+                </div>
+
+                <div class="control-group">
+                    <h3>Physics</h3>
+                    <ul class="controls-list">
+                        <li><span class="key">F</span> <span>Freeze</span></li>
+                        <li><span class="key">SPACE</span> <span>Pause/Play</span></li>
+                        <li><span class="key">↑</span> <span>Anti-Gravity</span></li>
+                        <li><span class="key">↓</span> <span>Gravity</span></li>
+                        <li><span class="key">← →</span> <span>Wind</span></li>
+                        <li><span class="key">Z</span> <span>Zero Velocity</span></li>
+                        <li><span class="key">J</span> <span>Jitter/Shake</span></li>
+                    </ul>
+                </div>
+
+                <div class="control-group">
+                    <h3>Visuals</h3>
+                    <ul class="controls-list">
+                        <li><span class="key">P</span> <span>Pulse</span></li>
+                        <li><span class="key">C</span> <span>Grow</span></li>
+                        <li><span class="key">X</span> <span>Shrink</span></li>
+                        <li><span class="key">R</span> <span>Internal Box</span></li>
+                        <li><span class="key">B</span> <span>Bounce Up</span></li>
+                        <li><span class="key">K</span> <span>Chaos Wander</span></li>
+                    </ul>
+                </div>
+                
+                <div class="control-group">
+                    <h3>New Modes</h3>
+                    <ul class="controls-list">
+                        <li><span class="key">Y</span> <span>Pinball Max Vel</span></li>
+                        <li><span class="key">U</span> <span>Pin Up/Anti-Gravity Blast</span></li>
+                        <li><span class="key">O</span> <span>Scatter X Line</span></li>
+                        <li><span class="key">N</span> <span>Random Size</span></li>
+                        <li><span class="key">.</span> <span>Reset Rotation</span></li>
+                        <li><span class="key">~</span> <span>Toggle Sound (Mute)</span></li> </ul>
+                </div>
+
+            </div>
+            <div class="close-hint">(Click Gear or Press Escape to Close)</div>
+        </div>
+    </div>
+
+    <canvas id="canvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+
+        // High DPI Canvas handling
+        function resizeCanvas() {
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = window.innerWidth * dpr;
+            canvas.height = window.innerHeight * dpr;
+            ctx.scale(dpr, dpr);
+            canvas.style.width = window.innerWidth + 'px';
+            canvas.style.height = window.innerHeight + 'px';
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // UI Logic
+        const settingsBtn = document.getElementById('settingsBtn');
+        const helpOverlay = document.getElementById('helpOverlay');
+        let isHelpOpen = false;
+
+        function toggleHelp() {
+            isHelpOpen = !isHelpOpen;
+            if(isHelpOpen) {
+                helpOverlay.classList.add('active');
+                settingsBtn.innerText = 'X';
+            } else {
+                helpOverlay.classList.remove('active');
+                settingsBtn.innerText = '?';
+            }
+        }
+
+        settingsBtn.addEventListener('click', toggleHelp);
+
+        // Design System Colors
+        const COLORS = {
+            paper: '#fdfbf7',
+            pencil: '#2d2d2d',
+            red: '#ff4d4d',
+            blue: '#2d5da1',
+            white: '#ffffff'
+        };
+
+        // Global Physics Flags
+        const PHYSICS = {
+            gravity: 0,
+            wind: 0,
+            paused: false,
+            jitter: false,
+            tornado: false,
+            chaos: false,
+            orbiting: false // NEW FLAG
+        };
+
+        class Die {
+            constructor(x, y, size) {
+                this.x = x;
+                this.y = y;
+                this.size = size;
+                this.targetX = x;
+                this.targetY = y;
+                this.targetSize = size;
+                this.rotation = Math.random() * Math.PI * 2;
+                this.rotationSpeed = (Math.random() - 0.5) * 0.1;
+                this.vx = 0;
+                this.vy = 0;
+                this.opacity = 1;
+                this.targetOpacity = 1;
+                this.mass = 0.5 + Math.random(); // Slight variation in mass
+                
+                // Animation states
+                this.showCube = false;
+                this.pulsePhase = Math.random() * Math.PI * 2;
+                this.isPulsing = false;
+                this.isOrbiting = false;
+                this.isFrozen = false; // Specifically for the Freeze command
+                
+                // Chaos/Wander Logic
+                this.wanderAngle = Math.random() * Math.PI * 2;
+                this.orbitAngle = Math.random() * Math.PI * 2; // NEW: Initialize orbit angle
+                this.orbitRadius = 0; // NEW: Initialize orbit radius
+
+                // "Hand-Drawn" specific properties
+                this.wobblePoints = [];
+                const segments = 8;
+                for(let i=0; i<segments; i++) {
+                    this.wobblePoints.push(0.92 + Math.random() * 0.16);
+                }
+            }
+
+            update() {
+                if (PHYSICS.paused) return;
+                if (this.isFrozen) return; // Individual freeze check if we wanted mixed states
+
+                const w = canvas.width / window.devicePixelRatio;
+                const h = canvas.height / window.devicePixelRatio;
+
+                // 1. Forced Layout Targets (Orbit, Tornado, etc)
+                if (PHYSICS.orbiting) { // Use the new global flag
+                    this.orbitAngle = this.orbitAngle === undefined ? Math.random() * Math.PI * 2 : this.orbitAngle + 0.02;
+                    this.orbitRadius = this.orbitRadius === undefined ? Math.min(w, h) * 0.3 + (Math.random() * 50) : this.orbitRadius;
+                    const cx = w / 2;
+                    const cy = h / 2;
+                    this.targetX = cx + Math.cos(this.orbitAngle) * this.orbitRadius;
+                    this.targetY = cy + Math.sin(this.orbitAngle) * this.orbitRadius;
+                    this.targetX += (Math.random() - 0.5) * 2; // Add a little jiggle
+                    this.targetY += (Math.random() - 0.5) * 2;
+                }
+
+                if (PHYSICS.tornado) {
+                    // Spiral towards center
+                    const dx = (w/2) - this.x;
+                    const dy = (h/2) - this.y;
+                    const dist = Math.sqrt(dx*dx + dy*dy);
+                    const angle = Math.atan2(dy, dx);
+                    
+                    // Add tangent velocity
+                    this.vx += Math.cos(angle + Math.PI/2) * 1.5;
+                    this.vy += Math.sin(angle + Math.PI/2) * 1.5;
+                    // Add suction velocity
+                    this.vx += Math.cos(angle) * 0.5;
+                    this.vy += Math.sin(angle) * 0.5;
+                }
+
+                if (PHYSICS.chaos) {
+                    // Random wandering
+                    this.wanderAngle += (Math.random() - 0.5) * 0.5;
+                    this.vx += Math.cos(this.wanderAngle) * 0.5;
+                    this.vy += Math.sin(this.wanderAngle) * 0.5;
+                }
+
+                if (PHYSICS.jitter) {
+                    this.x += (Math.random() - 0.5) * 5;
+                    this.y += (Math.random() - 0.5) * 5;
+                }
+
+                // 2. Global Environmental Forces
+                this.vy += PHYSICS.gravity * this.mass;
+                this.vx += PHYSICS.wind * this.mass;
+
+                // 3. Movement towards Targets (The "Gather" mechanic)
+                // If we are not in a physics mode that overrides targets
+                if (!PHYSICS.tornado && !PHYSICS.chaos && !PHYSICS.orbiting) { // Updated Check
+                    this.x += (this.targetX - this.x) * 0.05;
+                    this.y += (this.targetY - this.y) * 0.05;
+                }
+
+                this.size += (this.targetSize - this.size) * 0.1;
+                this.opacity += (this.targetOpacity - this.opacity) * 0.1;
+
+                // 4. Velocity Application & Friction
+                this.x += this.vx;
+                this.y += this.vy;
+                this.vx *= 0.94; // Air resistance
+                this.vy *= 0.94;
+                this.rotation += this.rotationSpeed;
+
+                if (this.isPulsing) {
+                    this.pulsePhase += 0.1;
+                }
+
+                // 5. Boundary Bouncing
+                if (this.x < this.size / 2) {
+                    this.x = this.size / 2;
+                    this.vx *= -0.8;
+                }
+                if (this.x > w - this.size / 2) {
+                    this.x = w - this.size / 2;
+                    this.vx *= -0.8;
+                }
+                if (this.y < this.size / 2) {
+                    this.y = this.size / 2;
+                    this.vy *= -0.8;
+                }
+                if (this.y > h - this.size / 2) {
+                    this.y = h - this.size / 2;
+                    this.vy *= -0.8;
+                }
+            }
+
+            drawWobblyCircle(ctx, x, y, radius, fill, stroke) {
+                const points = this.wobblePoints;
+                const segmentAngle = (Math.PI * 2) / points.length;
+                ctx.beginPath();
+                for (let i = 0; i <= points.length; i++) {
+                    const idx = i % points.length;
+                    const r = radius * points[idx];
+                    const angle = (i * segmentAngle) + this.rotation;
+                    const px = x + Math.cos(angle) * r;
+                    const py = y + Math.sin(angle) * r;
+                    
+                    if (i === 0) ctx.moveTo(px, py);
+                    else {
+                        const prevIdx = (i - 1 + points.length) % points.length;
+                        const prevR = radius * points[prevIdx];
+                        const prevAngle = ((i - 1) * segmentAngle) + this.rotation;
+                        const prevX = x + Math.cos(prevAngle) * prevR;
+                        const prevY = y + Math.sin(prevAngle) * prevR;
+                        const cpX = (prevX + px) / 2;
+                        const cpY = (prevY + py) / 2;
+                        ctx.quadraticCurveTo(prevX, prevY, cpX, cpY);
+                    }
+                }
+                ctx.closePath();
+                if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+                if (stroke) { ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.strokeStyle = stroke; ctx.stroke(); }
+            }
+
+            draw() {
+                if (this.opacity < 0.01) return;
+                ctx.save();
+                ctx.globalAlpha = this.opacity;
+
+                let currentSize = this.size;
+                if (this.isPulsing) currentSize = this.size * (1 + Math.sin(this.pulsePhase) * 0.15);
+
+                this.drawWobblyCircle(ctx, this.x + 4, this.y + 4, currentSize/2, COLORS.pencil, null);
+                this.drawWobblyCircle(ctx, this.x, this.y, currentSize/2, COLORS.white, COLORS.pencil);
+
+                if (this.showCube) {
+                    const s = currentSize * 0.4;
+                    ctx.save();
+                    ctx.translate(this.x, this.y);
+                    ctx.rotate(this.rotation * -1.5);
+                    ctx.strokeStyle = COLORS.red;
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.rect(-s, -s, s*2, s*2);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+                ctx.restore();
+            }
+        }
+
+        let dice = [];
+        let isTransitioning = false;
+        let globalSize = 60;
+        let audioContext;
+        let soundEnabled = true;
+
+        // --- AUDIO ENGINE ---
+        function initAudio() {
+            if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            return audioContext;
+        }
+
+        function playTone(frequency, duration, type = 'triangle', volume = 0.2) {
+            const ctx = initAudio();
+            if (!soundEnabled || !ctx) return;
+            try {
+                const oscillator = ctx.createOscillator();
+                const gainNode = ctx.createGain();
+                oscillator.connect(gainNode);
+                gainNode.connect(ctx.destination);
+                oscillator.frequency.value = frequency;
+                oscillator.type = type;
+                gainNode.gain.setValueAtTime(volume, ctx.currentTime);
+                gainNode.gain.linearRampToValueAtTime(0.001, ctx.currentTime + duration);
+                oscillator.start(ctx.currentTime);
+                oscillator.stop(ctx.currentTime + duration);
+            } catch (e) {}
+        }
+
+        function playPaperSound() {
+            const ctx = initAudio();
+            if (!soundEnabled || !ctx) return;
+             try {
+                const bufferSize = ctx.sampleRate * 0.1;
+                const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+                const noise = ctx.createBufferSource();
+                noise.buffer = buffer;
+                const gain = ctx.createGain();
+                gain.gain.setValueAtTime(0.05, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.1);
+                const filter = ctx.createBiquadFilter();
+                filter.type = 'highpass';
+                filter.frequency.value = 1000;
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(ctx.destination);
+                noise.start();
+            } catch(e) {}
+        }
+
+        function playWhoosh() {
+            const ctx = initAudio();
+            if (!soundEnabled || !ctx) return;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.frequency.setValueAtTime(200, ctx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(800, ctx.currentTime + 0.3);
+            gain.gain.setValueAtTime(0.1, ctx.currentTime);
+            gain.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.3);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.3);
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            playTone(soundEnabled ? 880 : 110, 0.1); // Confirmation tone
+        }
+
+        // --- SPAWN LOGIC ---
+        function resetGlobalPhysics() {
+            PHYSICS.gravity = 0;
+            PHYSICS.wind = 0;
+            PHYSICS.tornado = false;
+            PHYSICS.chaos = false;
+            PHYSICS.jitter = false;
+            PHYSICS.orbiting = false; // Reset the new flag
+            dice.forEach(d => {
+                d.isOrbiting = false;
+                d.isFrozen = false;
+            });
+        }
+
+        function spawnDice(count) {
+            if (isTransitioning) return;
+            isTransitioning = true;
+            playPaperSound();
+            resetGlobalPhysics();
+
+            dice.forEach(die => die.opacity = 1); // ensure visible
+
+            setTimeout(() => {
+                const newDice = [];
+                const cols = Math.ceil(Math.sqrt(count));
+                const rows = Math.ceil(count / cols);
+                const w = canvas.width / window.devicePixelRatio;
+                const h = canvas.height / window.devicePixelRatio;
+                const padding = 100;
+                const availableWidth = w - padding * 2;
+                const availableHeight = h - padding * 2;
+                const spacingX = availableWidth / (cols - 1 || 1);
+                const spacingY = availableHeight / (rows - 1 || 1);
+                const startX = padding;
+                const startY = padding;
+                
+                for (let i = 0; i < count; i++) {
+                    const col = i % cols;
+                    const row = Math.floor(i / cols);
+                    const targetX = startX + col * spacingX;
+                    const targetY = startY + row * spacingY;
+
+                    if (i < dice.length) {
+                        dice[i].targetX = targetX;
+                        dice[i].targetY = targetY;
+                        dice[i].targetSize = globalSize;
+                        dice[i].targetOpacity = 1;
+                        dice[i].vx = (Math.random() - 0.5) * 10;
+                        dice[i].vy = (Math.random() - 0.5) * 10;
+                        newDice.push(dice[i]);
+                    } else {
+                        const die = new Die(w / 2, h / 2, 0);
+                        die.targetX = targetX;
+                        die.targetY = targetY;
+                        die.targetSize = globalSize;
+                        die.vx = (Math.random() - 0.5) * 15;
+                        die.vy = (Math.random() - 0.5) * 15;
+                        newDice.push(die);
+                    }
+                }
+                // Cleanup old
+                for (let i = count; i < dice.length; i++) {
+                    dice[i].targetOpacity = 0;
+                    dice[i].targetSize = 0;
+                    newDice.push(dice[i]);
+                }
+                dice = newDice;
+                setTimeout(() => {
+                    dice = dice.filter(die => die.targetOpacity > 0);
+                    isTransitioning = false;
+                }, 500);
+            }, 100);
+        }
+
+        // --- MAIN LOOP ---
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            dice.forEach(die => {
+                die.update();
+                die.draw();
+            });
+            requestAnimationFrame(animate);
+        }
+
+        // --- KEYBOARD CONTROLS ---
+        window.addEventListener('keydown', (e) => {
+            if(e.repeat) return;
+            const key = e.key.toLowerCase();
+            const w = canvas.width / window.devicePixelRatio;
+            const h = canvas.height / window.devicePixelRatio;
+
+            // 1. Spawning Numbers
+            if (!isNaN(parseInt(key)) && parseInt(key) > 0) {
+                spawnDice(parseInt(key));
+                playTone(200 + parseInt(key)*50, 0.2);
+            }
+            if (key === '0') {
+                dice.forEach(d => { d.targetOpacity = 0; d.targetSize = 0; });
+                playTone(100, 0.3);
+                setTimeout(() => dice = [], 500);
+            }
+
+            // 2. Grids
+            switch(key) {
+                case 'w': spawnDice(9); break;
+                case 's': spawnDice(4); break;
+                case 'd': spawnDice(16); break;
+                
+                // 3. Size
+                case 'c': 
+                    globalSize = Math.min(globalSize + 10, 200);
+                    dice.forEach(d => d.targetSize = globalSize);
+                    playTone(600, 0.1);
+                    break;
+                case 'x': 
+                    globalSize = Math.max(globalSize - 10, 10);
+                    dice.forEach(d => d.targetSize = globalSize);
+                    playTone(200, 0.1);
+                    break;
+
+                // 4. Movement / Formations
+                case 'e': // Explode
+                    resetGlobalPhysics();
+                    dice.forEach(d => {
+                        const angle = Math.random() * Math.PI * 2;
+                        d.vx = Math.cos(angle) * 30;
+                        d.vy = Math.sin(angle) * 30;
+                    });
+                    playWhoosh();
+                    break;
+                
+                case 'i': // Implode (Draw to center fast)
+                    resetGlobalPhysics();
+                    dice.forEach(d => {
+                        d.targetX = w/2;
+                        d.targetY = h/2;
+                        d.vx = (w/2 - d.x) * 0.1;
+                        d.vy = (h/2 - d.y) * 0.1;
+                    });
+                    playWhoosh();
+                    break;
+
+                case 'g': // Gather Gentle
+                    resetGlobalPhysics();
+                    dice.forEach(d => { d.targetX = w/2; d.targetY = h/2; });
+                    playTone(440, 0.3);
+                    break;
+
+                case 'm': // Circle Pattern
+                    resetGlobalPhysics();
+                    dice.forEach((d, i) => {
+                        const angle = (i / dice.length) * Math.PI * 2;
+                        const r = Math.min(w,h) * 0.3;
+                        d.targetX = w/2 + Math.cos(angle) * r;
+                        d.targetY = h/2 + Math.sin(angle) * r;
+                    });
+                    playTone(500, 0.3);
+                    break;
+                
+                case 'h': // Horizontal Line
+                    resetGlobalPhysics();
+                    dice.forEach((d, i) => {
+                        const space = w / (dice.length + 1);
+                        d.targetY = h/2;
+                        d.targetX = space * (i + 1);
+                    });
+                    break;
+                
+                case 'v': // Vertical Line
+                    resetGlobalPhysics();
+                    dice.forEach((d, i) => {
+                        const space = h / (dice.length + 1);
+                        d.targetX = w/2;
+                        d.targetY = space * (i + 1);
+                    });
+                    break;
+
+                // 5. Physics Toggles
+                case 'f': // Freeze
+                    dice.forEach(d => d.isFrozen = !d.isFrozen);
+                    break;
+                
+                case ' ': // Pause Global
+                    PHYSICS.paused = !PHYSICS.paused;
+                    break;
+                
+                case 'arrowup':
+                    PHYSICS.gravity -= 0.5;
+                    break;
+                case 'arrowdown':
+                    PHYSICS.gravity += 0.5;
+                    break;
+                case 'arrowleft':
+                    PHYSICS.wind -= 0.5;
+                    break;
+                case 'arrowright':
+                    PHYSICS.wind += 0.5;
+                    break;
+                
+                case 'z': // Zero Gravity / Stop
+                    dice.forEach(d => { d.vx = 0; d.vy = 0; });
+                    PHYSICS.gravity = 0;
+                    PHYSICS.wind = 0;
+                    break;
+                
+                case 'j': // Jitter
+                    PHYSICS.jitter = !PHYSICS.jitter;
+                    break;
+                
+                case 't': // Tornado
+                    PHYSICS.tornado = !PHYSICS.tornado;
+                    dice.forEach(d => { d.targetX = d.x; d.targetY = d.y; }); // Release from grid
+                    break;
+                
+                case 'k': // Chaos (Wander)
+                    PHYSICS.chaos = !PHYSICS.chaos;
+                    dice.forEach(d => { d.targetX = d.x; d.targetY = d.y; });
+                    break;
+
+                // 6. Visuals
+                case 'p':
+                    dice.forEach(d => d.isPulsing = !d.isPulsing);
+                    break;
+                case 'r':
+                    dice.forEach(d => d.showCube = !d.showCube);
+                    break;
+                case 'b': // Bounce Up
+                    dice.forEach(d => d.vy = -20);
+                    playTone(150, 0.2);
+                    break;
+                
+                case 'escape':
+                    if(isHelpOpen) toggleHelp();
+                    break;
+                
+                // 7. NEW Modes/Actions
+                case 'a': // Orbit Center
+                    resetGlobalPhysics();
+                    PHYSICS.orbiting = true;
+                    playTone(700, 0.3);
+                    break;
+
+                case 'y': // Pinball Max Vel
+                    resetGlobalPhysics();
+                    dice.forEach(d => {
+                        d.vx = (Math.random() - 0.5) * 40;
+                        d.vy = (Math.random() - 0.5) * 40;
+                    });
+                    playWhoosh();
+                    break;
+
+                case 'u': // Pin Up (Anti-Gravity Blast)
+                    resetGlobalPhysics();
+                    PHYSICS.gravity = -2.0;
+                    dice.forEach(d => { d.vy = -30; });
+                    playTone(800, 0.2);
+                    break;
+                    
+                case 'o': // Scatter X (Random X, Center Y)
+                    resetGlobalPhysics();
+                    dice.forEach(d => {
+                        const rX = Math.random() * (w - 200) + 100;
+                        d.targetX = rX;
+                        d.targetY = h/2;
+                    });
+                    playTone(300, 0.2);
+                    break;
+                    
+                case 'n': // Random Size
+                    globalSize = 60; // Reset global size influence
+                    dice.forEach(d => {
+                        d.targetSize = 30 + Math.random() * 100;
+                    });
+                    playTone(400, 0.2);
+                    break;
+                    
+                case '`': // MUTE/Sound Toggle (Using backtick key)
+                case '~': // Both ` and ~ trigger the toggle
+                    toggleSound();
+                    break;
+                    
+                case '.': // Reset Rotation
+                    dice.forEach(d => d.rotation = 0);
+                    playTone(220, 0.1);
+                    break;
+            }
+        });
+
+        init();
+        animate();
+
+        // Initial help check
+        setTimeout(() => {
+            // Unobtrusive flash of the help button
+            settingsBtn.style.transform = 'scale(1.2) rotate(10deg)';
+            setTimeout(() => settingsBtn.style.transform = '', 300);
+        }, 1000);
+
+        function init() {
+            dice = [new Die(window.innerWidth / 2, window.innerHeight / 2, globalSize)];
+        }
+    </script>
+</body>
+</html>
